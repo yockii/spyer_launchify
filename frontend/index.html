@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>{{.AppName}} 启动器</title>
+        <link rel="stylesheet" href="style.css" />
+    </head>
+    <body style="--wails-draggable: drag">
+        <div class="container">
+            <!-- Logo 占位（可用 SVG 或 base64 图标） -->
+            <div class="logo">🚀</div>
+
+            <h1>{{.AppName}}</h1>
+
+            <div class="error" id="errorContainer"></div>
+
+            <div class="status" id="status">准备中...</div>
+
+            <div class="progress-container">
+                <div class="progress-bar">
+                    <div class="progress-fill" id="progressFill"></div>
+                </div>
+            </div>
+
+            <!-- 可选：关闭按钮（因无边框，需手动提供） -->
+            <button class="close-btn" onclick="window.close()">×</button>
+        </div>
+
+        <script type="module" src="main.js"></script>
+    </body>
+</html>

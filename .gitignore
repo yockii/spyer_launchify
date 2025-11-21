@@ -1,0 +1,7 @@
+.task/
+bin/
+frontend/bindings/
+package-lock.json
+frontend/dist/
+frontend/node_modules/
+assets/*.exe
