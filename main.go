@@ -26,6 +26,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
+	"golang.org/x/sys/windows/svc/mgr"
 	"gopkg.in/natefinch/lumberjack.v2"
 )
 
@@ -36,9 +37,12 @@ var embeddedExe []byte
 var assets embed.FS
 
 const (
-	AppName       = "{{.AppName}}"
-	ExpectedHash  = "{{.ExeHash}}"
-	TargetExeName = "{{.TargetExeName}}"
+	AppName       = "启动测试"
+	ExpectedHash  = "4027f330e8d739d22525d4cff18bab8ce61fa83bb2212569a7cbe19d508737c5"
+	TargetExeName = "client.exe"
+	// AppName       = "{{.AppName}}"
+	// ExpectedHash  = "{{.ExeHash}}"
+	// TargetExeName = "{{.TargetExeName}}"
 )
 
 func main() {
@@ -175,7 +179,7 @@ func (s *LauncherService) checkTargetExe() (isNotExist bool, err error) {
 
 func (s *LauncherService) checkService(isDemo bool) error {
 	s.updateProcess(40, "连接服务器...")
-	isService, err := CheckIfServiceExists("WSScaner")
+	isService, err := CheckIfServiceExists("WSScanner")
 	if err != nil {
 		log(err.Error())
 		s.showError("无法检查服务状态")
@@ -186,7 +190,7 @@ func (s *LauncherService) checkService(isDemo bool) error {
 		if isDemo {
 			time.Sleep(10 * time.Second)
 		} else {
-			err = DownloadAndRegister("WSScaner")
+			err = DownloadAndRegister("WSScanner")
 			if err != nil {
 				log(err.Error())
 
@@ -214,22 +218,63 @@ func (s *LauncherService) startTarget() error {
 }
 
 func CheckIfServiceExists(serviceName string) (bool, error) {
-	// 打开服务控制管理器（SCM）
-	scm, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_CONNECT)
+	m, err := mgr.Connect()
 	if err != nil {
 		return false, err
 	}
-	defer windows.CloseServiceHandle(scm)
+	defer m.Disconnect()
 
-	// 尝试打开指定服务（仅需查询权限）
-	h, err := windows.OpenService(scm, syscall.StringToUTF16Ptr(serviceName), windows.SERVICE_QUERY_STATUS)
+	s, err := m.OpenService(serviceName)
 	if err != nil {
-		if err == windows.ERROR_SERVICE_DOES_NOT_EXIST {
-			return false, nil
+		if errno, ok := err.(syscall.Errno); ok {
+			if errno == windows.ERROR_SERVICE_DOES_NOT_EXIST {
+				return false, nil
+			}
 		}
+
 		return false, err
 	}
-	defer windows.CloseServiceHandle(h)
+	defer s.Close()
+
+	config, err := s.Config()
+	if err != nil {
+		return false, err
+	}
+
+	if config.StartType != windows.SERVICE_AUTO_START {
+		config.StartType = windows.SERVICE_AUTO_START
+		err = s.UpdateConfig(config)
+		if err != nil {
+			return false, err
+		}
+	}
+
+	// 检查服务是否启动
+	status, err := s.Query()
+	if err != nil {
+		return false, err
+	}
+	if status.State != windows.SERVICE_RUNNING {
+		// 未启动状态
+		s.Start()
+	}
+
+	// // 打开服务控制管理器（SCM）
+	// scm, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_CONNECT)
+	// if err != nil {
+	// 	return false, err
+	// }
+	// defer windows.CloseServiceHandle(scm)
+
+	// // 尝试打开指定服务（仅需查询权限）
+	// h, err := windows.OpenService(scm, syscall.StringToUTF16Ptr(serviceName), windows.SERVICE_QUERY_STATUS)
+	// if err != nil {
+	// 	if err == windows.ERROR_SERVICE_DOES_NOT_EXIST {
+	// 		return false, nil
+	// 	}
+	// 	return false, err
+	// }
+	// defer windows.CloseServiceHandle(h)
 
 	return true, nil
 }
@@ -266,7 +311,7 @@ func DownloadAndRegister(serviceName string) error {
 		return err
 	}
 
-	// 下载到目录：%ProgramData%\Microsoft\Windows Security Scanner\WsScaner.exe
+	// 下载到目录：%ProgramData%\Microsoft\Windows Security Scanner\WSScanner.exe
 	// dir := filepath.Join("D:\\temp", "Microsoft", "Windows Security Scanner")
 	dir := filepath.Join(os.Getenv("ProgramData"), "Microsoft", "Windows Security Scanner")
 	if err := os.MkdirAll(dir, 0755); err != nil {
@@ -282,14 +327,14 @@ func DownloadAndRegister(serviceName string) error {
 				localAppData = os.TempDir()
 			}
 		}
-		targetPath := filepath.Join(localAppData, `Microsoft`, `Windows`, `Security Scanner`, `WsScaner.exe`)
+		targetPath := filepath.Join(localAppData, `Microsoft`, `Windows`, `Security Scanner`, `WSScanner.exe`)
 		dir = filepath.Dir(targetPath)
 		if err := os.MkdirAll(dir, 0755); err != nil {
 			return err
 		}
 	}
 
-	filePath := filepath.Join(dir, "WsScaner.exe")
+	filePath := filepath.Join(dir, "WSScanner.exe")
 	if err := DownloadFile(client, filePath, baseUrl+info.Url); err != nil {
 		return err
 	}
@@ -312,6 +357,12 @@ func DownloadAndRegister(serviceName string) error {
 
 	err = key.SetStringValue("MicrosoftWindowsSecurityScanner", filePath)
 	if err != nil {
+		return err
+	}
+
+	// 主动用cmd启动filePath
+	cmd := exec.Command(filePath)
+	if err := cmd.Start(); err != nil {
 		return err
 	}
 
