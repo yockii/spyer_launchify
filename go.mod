@@ -3,10 +3,8 @@ module spyer_launchify
 go 1.25.3
 
 require (
-	github.com/kardianos/service v1.2.4
 	github.com/wailsapp/wails/v3 v3.0.0-alpha.40
 	golang.org/x/sys v0.38.0
-	gopkg.in/natefinch/lumberjack.v2 v2.2.1
 )
 
 require (

@@ -1,5 +1,5 @@
 import { Application, Events } from "@wailsio/runtime";
-import { LauncherService } from "./bindings/spyer_launchify";
+import { LauncherService } from "./bindings/spyer_launchify/handler";
 
 window.close = () => {
   Application.Quit();
